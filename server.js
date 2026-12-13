@@ -76,7 +76,9 @@ const oauth = new OAuth2Client(GOOGLE_CLIENT_ID);
 app.use(express.json({ limit: '20kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/healthz', (_, res) => res.send('ok'));
-app.get('/api/config', (_, res) => res.json({ clientId: GOOGLE_CLIENT_ID }));
+let ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
+try { if (process.env.ICE_SERVERS) ICE = JSON.parse(process.env.ICE_SERVERS); } catch (_) {}
+app.get('/api/config', (_, res) => res.json({ clientId: GOOGLE_CLIENT_ID, iceServers: ICE }));
 
 function publicUser(u) {
   return { id: u.id, name: u.name, picture: u.picture, profile: u.profile };
@@ -216,16 +218,109 @@ function findPartner(uid) {
 
 // ---------- Games ----------
 const WIN = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
-function gameView(room, uid) {
-  const g = room.game;
-  let winner = null;
-  if (g.over) winner = g.winner === 'draw' ? 'draw' : (g.winner === uid ? 'me' : 'them');
-  return { type: 'ttt', board: g.board, mine: g.marks[uid], yourTurn: !g.over && g.turn === uid, over: g.over, winner, line: g.line };
+const WYR = [
+  ['Always be 10 minutes late', 'Always be 20 minutes early'],
+  ['Only eat pizza for a year', 'Only eat biryani for a year'],
+  ['Have a pause button for life', 'Have a rewind button for life'],
+  ['Travel to the past', 'Travel to the future'],
+  ['Be able to fly', 'Be invisible'],
+  ['Never use social media again', 'Never watch a movie again'],
+  ['Live by the mountains', 'Live by the beach'],
+  ['Know how you will die', 'Know when you will die'],
+  ['Speak every language', 'Play every instrument'],
+  ['Have unlimited money', 'Have unlimited free time'],
+  ['Lose your phone for a month', 'Lose your wallet for a month'],
+  ['Be famous for something silly', 'Be unknown but very rich'],
+  ['Always have to sing instead of speak', 'Always have to dance when you walk'],
+  ['Read minds', 'See the future']
+];
+const other = (room, uid) => (uid === room.a ? room.b : room.a);
+function c4line(b, idx, m) {
+  const r = Math.floor(idx / 7), c = idx % 7;
+  for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+    const cells = [idx];
+    for (const sg of [1, -1]) {
+      let rr = r + dr * sg, cc = c + dc * sg;
+      while (rr >= 0 && rr < 6 && cc >= 0 && cc < 7 && b[rr * 7 + cc] === m) { cells.push(rr * 7 + cc); rr += dr * sg; cc += dc * sg; }
+    }
+    if (cells.length >= 4) return cells;
+  }
+  return null;
 }
+const who = (g, uid) => (g.over ? (g.winner === 'draw' ? 'draw' : g.winner === uid ? 'me' : 'them') : null);
+const GAMES = {
+  ttt: {
+    init(room) {
+      const first = Math.random() < 0.5 ? room.a : room.b;
+      return { type: 'ttt', board: Array(9).fill(null), marks: { [first]: 'X', [other(room, first)]: 'O' }, turn: first, over: false, winner: null, line: [] };
+    },
+    move(g, room, uid, i) {
+      if (g.turn !== uid || !Number.isInteger(i) || i < 0 || i > 8 || g.board[i]) return;
+      const m = g.marks[uid]; g.board[i] = m;
+      const line = WIN.find(l => l.every(k => g.board[k] === m));
+      if (line) { g.over = true; g.winner = uid; g.line = line; }
+      else if (g.board.every(Boolean)) { g.over = true; g.winner = 'draw'; }
+      else g.turn = other(room, uid);
+    },
+    view: (g, room, uid) => ({ board: g.board, mine: g.marks[uid], yourTurn: !g.over && g.turn === uid, over: g.over, winner: who(g, uid), line: g.line })
+  },
+  c4: {
+    init(room) {
+      const first = Math.random() < 0.5 ? room.a : room.b;
+      return { type: 'c4', board: Array(42).fill(null), marks: { [first]: 'R', [other(room, first)]: 'Y' }, turn: first, over: false, winner: null, line: [] };
+    },
+    move(g, room, uid, col) {
+      if (g.turn !== uid || !Number.isInteger(col) || col < 0 || col > 6) return;
+      let idx = -1;
+      for (let r = 5; r >= 0; r--) if (!g.board[r * 7 + col]) { idx = r * 7 + col; break; }
+      if (idx < 0) return;
+      const m = g.marks[uid]; g.board[idx] = m;
+      const line = c4line(g.board, idx, m);
+      if (line) { g.over = true; g.winner = uid; g.line = line; }
+      else if (g.board.every(Boolean)) { g.over = true; g.winner = 'draw'; }
+      else g.turn = other(room, uid);
+    },
+    view: (g, room, uid) => ({ board: g.board, mine: g.marks[uid], yourTurn: !g.over && g.turn === uid, over: g.over, winner: who(g, uid), line: g.line })
+  },
+  rps: {
+    init(room) { return { type: 'rps', picks: { [room.a]: null, [room.b]: null }, score: { [room.a]: 0, [room.b]: 0 }, round: 1, last: null, over: false, winner: null }; },
+    move(g, room, uid, d) {
+      if (!['rock', 'paper', 'scissors'].includes(d) || g.picks[uid]) return;
+      g.picks[uid] = d;
+      if (!g.picks[other(room, uid)]) return;
+      const beats = { rock: 'scissors', paper: 'rock', scissors: 'paper' };
+      const pa = g.picks[room.a], pb = g.picks[room.b];
+      const w = pa === pb ? null : (beats[pa] === pb ? room.a : room.b);
+      if (w) g.score[w]++;
+      g.last = { picks: { ...g.picks }, winner: w };
+      g.picks = { [room.a]: null, [room.b]: null };
+      g.round++;
+      if (g.score[room.a] >= 2 || g.score[room.b] >= 2) { g.over = true; g.winner = g.score[room.a] >= 2 ? room.a : room.b; }
+    },
+    view: (g, room, uid) => {
+      const o = other(room, uid);
+      return { score: { me: g.score[uid], them: g.score[o] }, mine: g.picks[uid], round: g.round, over: g.over, winner: who(g, uid),
+        last: g.last ? { mine: g.last.picks[uid], theirs: g.last.picks[o], result: g.last.winner ? (g.last.winner === uid ? 'win' : 'lose') : 'draw' } : null };
+    }
+  },
+  wyr: {
+    init(room) { return { type: 'wyr', q: Math.floor(Math.random() * WYR.length), answers: {}, over: false }; },
+    move(g, room, uid, d) {
+      const both = g.answers[room.a] && g.answers[room.b];
+      if (d === 'next') { if (both) { g.q = (g.q + 1 + Math.floor(Math.random() * (WYR.length - 1))) % WYR.length; g.answers = {}; } return; }
+      if ((d === 'a' || d === 'b') && !g.answers[uid]) g.answers[uid] = d;
+    },
+    view: (g, room, uid) => {
+      const both = !!(g.answers[room.a] && g.answers[room.b]);
+      return { q: WYR[g.q], mine: g.answers[uid] || null, theirs: both ? g.answers[other(room, uid)] : null, both, over: false };
+    }
+  }
+};
 function sendGame(room) {
+  const g = room.game;
   for (const id of [room.a, room.b]) {
     const o = online.get(id);
-    if (o) o.socket.emit('game_state', gameView(room, id));
+    if (o) o.socket.emit('game_state', { type: g.type, ...GAMES[g.type].view(g, room, id) });
   }
 }
 function closeGame(room) {
@@ -352,7 +447,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('game_invite', (type) => {
-    const room = roomOf(); if (!room || type !== 'ttt') return;
+    const room = roomOf(); if (!room || typeof type !== 'string' || !Object.hasOwn(GAMES, type)) return;
     if (room.game && !room.game.over) return;
     if (room.invite && room.invite.from !== uid) return;
     if (room.game) closeGame(room);
@@ -363,27 +458,20 @@ io.on('connection', (socket) => {
 
   socket.on('game_reply', (accept) => {
     const room = roomOf(); if (!room || !room.invite || room.invite.from === uid) return;
-    const from = room.invite.from;
+    const { from, type } = room.invite;
     room.invite = null;
     if (!accept) {
       const inv = online.get(from); if (inv) inv.socket.emit('notice', 'Your partner said no to the game.');
       return;
     }
-    const first = Math.random() < 0.5 ? room.a : room.b;
-    const other = first === room.a ? room.b : room.a;
-    room.game = { type: 'ttt', board: Array(9).fill(null), marks: { [first]: 'X', [other]: 'O' }, turn: first, over: false, winner: null, line: [] };
+    room.game = GAMES[type].init(room);
     sendGame(room);
   });
 
-  socket.on('game_move', (i) => {
+  socket.on('game_move', (d) => {
     const room = roomOf(); const g = room && room.game;
-    if (!g || g.over || g.turn !== uid || !Number.isInteger(i) || i < 0 || i > 8 || g.board[i]) return;
-    const mark = g.marks[uid];
-    g.board[i] = mark;
-    const line = WIN.find(l => l.every(k => g.board[k] === mark));
-    if (line) { g.over = true; g.winner = uid; g.line = line; }
-    else if (g.board.every(Boolean)) { g.over = true; g.winner = 'draw'; }
-    else g.turn = partnerId(room);
+    if (!g || g.over) return;
+    GAMES[g.type].move(g, room, uid, d);
     sendGame(room);
   });
 
@@ -391,6 +479,23 @@ io.on('connection', (socket) => {
     const room = roomOf(); if (!room || !room.game) return;
     closeGame(room);
   });
+
+  // ----- video call signaling (only after unlock) -----
+  const peer = () => { const room = roomOf(); return room && room.unlocked ? online.get(partnerId(room)) : null; };
+  socket.on('vc_invite', () => {
+    const p = peer(); if (!p) return;
+    p.socket.emit('vc_invite');
+    socket.emit('notice', 'Video call invite sent.');
+  });
+  socket.on('vc_reply', (ok) => {
+    const p = peer(); if (!p) return;
+    if (ok) p.socket.emit('vc_start'); else p.socket.emit('notice', 'Your partner declined the video call.');
+  });
+  socket.on('rtc', (m) => {
+    const p = peer(); if (!p || !m || typeof m !== 'object' || JSON.stringify(m).length > 20000) return;
+    p.socket.emit('rtc', m);
+  });
+  socket.on('vc_end', () => { const p = peer(); if (p) p.socket.emit('vc_end'); });
 
   socket.on('disconnect', () => {
     const m = online.get(uid);
