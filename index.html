@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saamne - meet someone new</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Chat with someone new. Sign in with Google, get matched, and unlock photos and video after a real conversation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#17122B; --panel:#221A3F; --panel2:#2C2350; --line:#3A2F63;
+  --text:#F2ECFF; --muted:#A99FCC; --accent:#FFB84D; --accent-ink:#2A1B00;
+  --ok:#4FD1B5; --bad:#FF6B7A;
+  --head:'Bricolage Grotesque',system-ui,sans-serif; --body:'Figtree',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font:16px/1.5 var(--body);-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.screen{min-height:100dvh;display:flex;flex-direction:column;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom))}
+.center{max-width:420px;width:100%;margin:auto}
+h1{font:800 clamp(44px,12vw,64px)/1 var(--head);letter-spacing:-.02em}
+h2{font:600 26px/1.2 var(--head)}
+.lead{color:var(--muted);margin:14px 0 28px}
+.btn{background:var(--accent);color:var(--accent-ink);font-weight:600;padding:14px 22px;border-radius:14px;width:100%}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.small{font-size:13px;color:var(--muted)}
+.err{color:var(--bad);min-height:22px;margin-top:10px;font-size:14px}
+label{display:block;font-weight:500;margin:18px 0 6px}
+input[type=text],input[type=number]{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 14px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg input{position:absolute;opacity:0}
+.seg label{margin:0;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px;cursor:pointer}
+.seg input:checked+label{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.seg input:focus-visible+label{outline:3px solid var(--accent);outline-offset:2px}
+.check{display:flex;gap:10px;align-items:flex-start;margin-top:20px;font-weight:400}
+.check input{margin-top:4px;width:18px;height:18px;accent-color:var(--accent)}
+#gbtn{display:flex;justify-content:center;min-height:44px}
+.counts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:22px 0}
+.count{background:var(--panel);border-radius:16px;padding:16px}
+.count b{display:block;font:800 34px/1 var(--head)}
+.row{display:flex;gap:10px;margin-top:12px}
+.row .btn{padding:11px 14px;font-size:14px}
+/* chat */
+#chat{padding:0}
+.top{display:flex;align-items:center;gap:12px;padding:max(12px,env(safe-area-inset-top)) 14px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.av{width:42px;height:42px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font:800 18px var(--head);flex:none;overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover}
+.who{flex:1;min-width:0}
+.who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{background:var(--panel2);border-radius:99px;padding:3px 10px;font-size:12px;color:var(--muted);display:inline-block}
+.pill.ok{background:rgba(79,209,181,.15);color:var(--ok)}
+.bar{height:4px;background:var(--panel2)}
+.bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .3s}
+.acts{display:flex;gap:6px}
+.acts button{background:var(--panel2);color:var(--text);border-radius:10px;padding:8px 11px;font-size:13px;font-weight:500}
+.acts .skip{background:var(--accent);color:var(--accent-ink);font-weight:600}
+#msgs{flex:1;overflow-y:auto;padding:16px 14px;display:flex;flex-direction:column;gap:8px}
+.m{max-width:80%;padding:9px 13px;border-radius:16px;overflow-wrap:anywhere;white-space:pre-wrap}
+.m.me{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px}
+.m.them{align-self:flex-start;background:var(--panel2);border-bottom-left-radius:4px}
+.m.sys{align-self:center;background:none;color:var(--muted);font-size:13px;text-align:center;padding:4px}
+.m.ph{padding:4px;position:relative}
+.m.ph img{display:block;max-width:240px;max-height:300px;border-radius:12px}
+.m.ph.blur img{filter:blur(18px)}
+.m.ph.blur::after{content:'Tap to view';position:absolute;inset:0;display:grid;place-items:center;font-weight:600;font-size:14px}
+.typing{height:20px;padding:0 16px;font-size:12px;color:var(--muted)}
+.compose{display:flex;gap:8px;padding:10px 12px max(10px,env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)}
+.compose input[type=text]{flex:1;border-radius:99px;padding:12px 16px}
+.icon{width:46px;height:46px;border-radius:50%;background:var(--panel2);color:var(--text);font-size:20px;flex:none}
+.icon.send{background:var(--accent);color:var(--accent-ink);font-weight:800}
+.icon:disabled{opacity:.35}
+.modal{position:fixed;inset:0;background:rgba(10,6,24,.7);display:grid;place-items:center;padding:20px;z-index:9}
+.modal .box{background:var(--panel);border-radius:18px;padding:22px;max-width:380px;width:100%}
+.modal .box p{color:var(--muted);margin:8px 0 18px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<section class="screen" id="login" hidden>
+  <div class="center">
+    <h1>Saamne</h1>
+    <p class="lead">Talk to someone new. Chat first. Photos and video unlock only after a real conversation.</p>
+    <div id="gbtn"></div>
+    <p class="err" id="loginErr"></p>
+    <p class="small">18+ only. We use your Google account only to create your profile.</p>
+  </div>
+</section>
+
+<section class="screen" id="profile" hidden>
+  <div class="center">
+    <h2>Set up your profile</h2>
+    <p class="lead">Your partner will see your name and age.</p>
+    <label for="pName">Display name</label>
+    <input type="text" id="pName" maxlength="20" autocomplete="off">
+    <label>I am</label>
+    <div class="seg">
+      <input type="radio" name="g" id="gm" value="male"><label for="gm">Male</label>
+      <input type="radio" name="g" id="gf" value="female"><label for="gf">Female</label>
+    </div>
+    <label for="pAge">Age</label>
+    <input type="number" id="pAge" min="18" max="80" inputmode="numeric">
+    <label class="check"><input type="checkbox" id="pAdult"><span>I am 18 or older. I will be respectful and will not share anyone's private information.</span></label>
+    <p class="err" id="profErr"></p>
+    <button class="btn" id="pSave">Save and continue</button>
+  </div>
+</section>
+
+<section class="screen" id="home" hidden>
+  <div class="center">
+    <h2 id="hello"></h2>
+    <p class="lead">You will be matched with someone of the opposite gender who is online right now.</p>
+    <div class="counts">
+      <div class="count"><b id="cF">0</b><span class="small">women online</span></div>
+      <div class="count"><b id="cM">0</b><span class="small">men online</span></div>
+    </div>
+    <button class="btn" id="start">Start chatting</button>
+    <div class="row">
+      <button class="btn ghost" id="editProf">Edit profile</button>
+      <button class="btn ghost" id="logout">Log out</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="chat" hidden>
+  <div class="top">
+    <div class="av" id="pAv">?</div>
+    <div class="who"><b id="pTitle">Searching...</b><span class="pill" id="pStat">Finding a partner</span></div>
+    <div class="acts">
+      <button class="skip" id="skip">Skip</button>
+      <button id="menu" aria-label="More">More</button>
+    </div>
+  </div>
+  <div class="bar"><i id="prog"></i></div>
+  <div id="msgs" aria-live="polite"></div>
+  <div class="typing" id="typing"></div>
+  <div class="compose">
+    <input type="file" id="file" accept="image/*" hidden>
+    <button class="icon" id="photoBtn" aria-label="Send photo" disabled title="Unlocks after 13 messages">+</button>
+    <input type="text" id="txt" maxlength="500" placeholder="Type a message" autocomplete="off" disabled>
+    <button class="icon send" id="send" aria-label="Send" disabled>&#10148;</button>
+  </div>
+</section>
+
+<div class="modal" id="menuModal" hidden>
+  <div class="box">
+    <h2>Options</h2>
+    <p>Video call and games arrive in the next update.</p>
+    <button class="btn ghost" id="mBlock" style="margin-bottom:10px">Block this person</button>
+    <button class="btn ghost" id="mReport" style="margin-bottom:10px">Report this person</button>
+    <button class="btn ghost" id="mLeave" style="margin-bottom:10px">Leave chat</button>
+    <button class="btn" id="mClose">Close</button>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+const $ = s => document.querySelector(s);
+let cfg = {}, session = localStorage.getItem('session'), me = null, sock = null;
+let chat = { active: false, unlocked: false };
+
+function show(id){ document.querySelectorAll('.screen').forEach(e => e.hidden = e.id !== id); }
+async function api(path, body){
+  const r = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: Object.assign({'Content-Type':'application/json'}, session ? {Authorization:'Bearer '+session} : {}),
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || 'Something went wrong.'); e.status = r.status; throw e; }
+  return j;
+}
+
+/* ---------- boot ---------- */
+async function boot(){
+  cfg = await api('/api/config');
+  if (session) {
+    try { me = (await api('/api/me')).user; return route(); }
+    catch(e){ session = null; localStorage.removeItem('session'); }
+  }
+  show('login');
+  waitForGoogle();
+}
+function waitForGoogle(){
+  if (!window.google || !google.accounts) return setTimeout(waitForGoogle, 200);
+  google.accounts.id.initialize({ client_id: cfg.clientId, callback: onGoogle });
+  google.accounts.id.renderButton($('#gbtn'), { theme:'filled_blue', size:'large', shape:'pill', text:'continue_with' });
+}
+async function onGoogle(resp){
+  $('#loginErr').textContent = '';
+  try {
+    const j = await api('/api/login', { credential: resp.credential });
+    session = j.session; localStorage.setItem('session', session); me = j.user; route();
+  } catch(e){ $('#loginErr').textContent = e.message; }
+}
+function route(){
+  if (!me.profile) { fillProfile(); show('profile'); return; }
+  connect();
+  $('#hello').textContent = 'Hi ' + me.profile.name;
+  show('home');
+}
+
+/* ---------- profile ---------- */
+function fillProfile(){
+  $('#pName').value = (me.profile && me.profile.name) || me.name || '';
+  if (me.profile) { document.querySelector('input[name=g][value='+me.profile.gender+']').checked = true; $('#pAge').value = me.profile.age; }
+}
+$('#pSave').onclick = async () => {
+  $('#profErr').textContent = '';
+  const g = document.querySelector('input[name=g]:checked');
+  try {
+    const j = await api('/api/profile', { name: $('#pName').value, gender: g && g.value, age: $('#pAge').value, adult: $('#pAdult').checked });
+    me = j.user; route();
+  } catch(e){ $('#profErr').textContent = e.message; }
+};
+$('#editProf').onclick = () => { fillProfile(); show('profile'); };
+$('#logout').onclick = () => { localStorage.removeItem('session'); if (sock) sock.disconnect(); location.reload(); };
+
+/* ---------- socket ---------- */
+function connect(){
+  if (sock) return;
+  sock = io({ auth: { session } });
+  sock.on('connect_error', () => { localStorage.removeItem('session'); location.reload(); });
+  sock.on('counts', c => { $('#cM').textContent = c.male; $('#cF').textContent = c.female; });
+  sock.on('searching', () => { resetChat(); setHead('Searching...', 'Finding a partner', '?'); sys('Looking for someone to talk to. This can take a moment.'); });
+  sock.on('matched', d => {
+    resetChat(); chat.active = true;
+    setHead(d.partner.name + ', ' + d.partner.age, '0 / ' + d.need + ' messages to unlock photos', d.partner.name[0].toUpperCase());
+    enable(true); sys('You are connected. Say hi!'); $('#txt').focus();
+  });
+  sock.on('progress', d => {
+    $('#pStat').textContent = d.total + ' / ' + d.need + ' messages to unlock photos';
+    $('#prog').style.width = (d.total / d.need * 100) + '%';
+  });
+  sock.on('unlocked', d => {
+    chat.unlocked = true;
+    $('#prog').style.width = '100%';
+    const s = $('#pStat'); s.textContent = 'Photos unlocked'; s.classList.add('ok');
+    if (d.partner.picture) $('#pAv').innerHTML = '<img alt="" src="'+encodeURI(d.partner.picture)+'">';
+    $('#photoBtn').disabled = false; $('#photoBtn').title = 'Send a photo';
+    sys('You have talked enough. Photos are now unlocked for both of you. Video call is coming in the next update.');
+  });
+  sock.on('msg', t => { bubble(t, 'them'); $('#typing').textContent = ''; });
+  sock.on('photo', src => photo(src, 'them'));
+  sock.on('photo_sent', () => {});
+  sock.on('typing', () => { $('#typing').textContent = 'typing...'; clearTimeout(window._t); window._t = setTimeout(() => $('#typing').textContent = '', 1500); });
+  sock.on('partner_left', () => { chat.active = false; enable(false); setHead('Chat ended', 'Press Skip to meet someone new', '-'); sys('Your partner left the chat.'); });
+  sock.on('notice', t => sys(t));
+  sock.on('banned', () => { alert('Your account has been suspended after multiple reports.'); localStorage.removeItem('session'); location.reload(); });
+  sock.on('replaced', () => { alert('Saamne is open in another tab. This one has been closed.'); location.reload(); });
+}
+
+/* ---------- chat ui ---------- */
+function resetChat(){ chat = { active:false, unlocked:false }; $('#msgs').innerHTML=''; $('#prog').style.width='0'; $('#pStat').classList.remove('ok'); $('#photoBtn').disabled = true; enable(false); }
+function enable(on){ $('#txt').disabled = !on; $('#send').disabled = !on; if(!on) $('#photoBtn').disabled = true; }
+function setHead(title, stat, av){ $('#pTitle').textContent = title; $('#pStat').textContent = stat; $('#pAv').textContent = av; }
+function add(el){ const m = $('#msgs'); m.appendChild(el); m.scrollTop = m.scrollHeight; }
+function bubble(t, who){ const d = document.createElement('div'); d.className = 'm ' + who; d.textContent = t; add(d); }
+function sys(t){ bubble(t, 'sys'); }
+function photo(src, who){
+  const d = document.createElement('div'); d.className = 'm ph ' + who + (who === 'them' ? ' blur' : '');
+  const i = document.createElement('img'); i.alt = 'Photo'; i.src = src; d.appendChild(i);
+  d.onclick = () => d.classList.remove('blur');
+  add(d);
+}
+
+$('#start').onclick = () => { show('chat'); sock.emit('find'); };
+$('#skip').onclick = () => { sock.emit('skip'); };
+function sendMsg(){
+  const v = $('#txt').value.trim(); if (!v || !chat.active) return;
+  sock.emit('msg', v); bubble(v, 'me'); $('#txt').value = '';
+}
+$('#send').onclick = sendMsg;
+$('#txt').addEventListener('keydown', e => { if (e.key === 'Enter') sendMsg(); });
+$('#txt').addEventListener('input', () => { if (chat.active) sock.emit('typing'); });
+
+/* photo: resize then send */
+$('#photoBtn').onclick = () => $('#file').click();
+$('#file').onchange = e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f || !chat.unlocked) return;
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    const max = 900, s = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = img.width * s; c.height = img.height * s;
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const data = c.toDataURL('image/jpeg', 0.75);
+    URL.revokeObjectURL(url);
+    sock.emit('photo', data); photo(data, 'me');
+  };
+  img.onerror = () => sys('That file is not a valid image.');
+  img.src = url;
+};
+
+/* options modal */
+$('#menu').onclick = () => $('#menuModal').hidden = false;
+$('#mClose').onclick = () => $('#menuModal').hidden = true;
+$('#mBlock').onclick = () => { $('#menuModal').hidden = true; sock.emit('block'); };
+$('#mReport').onclick = () => { $('#menuModal').hidden = true; const r = prompt('What went wrong? (optional)') ; if (r !== null) sock.emit('report', r); };
+$('#mLeave').onclick = () => { $('#menuModal').hidden = true; sock.emit('stop'); resetChat(); show('home'); };
+
+boot();
+</script>
+</body>
+</html>
